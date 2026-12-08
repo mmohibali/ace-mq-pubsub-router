@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# ACE / Build artifacts
+*.bar
+*.log
+
+# Large local demo recordings (hosted via GitHub assets)
+docs/media/*.mp4
+docs/media/*.webm
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
