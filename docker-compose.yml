@@ -1,0 +1,34 @@
+services:
+  ibmmq:
+    image: icr.io/ibm-messaging/mq:latest
+    container_name: pubsub-ibmmq
+    environment:
+      - LICENSE=accept
+      - MQ_QMGR_NAME=QM1
+      - MQ_APP_PASSWORD=passw0rd
+      - MQ_ADMIN_PASSWORD=passw0rd
+    ports:
+      - "1414:1414"
+      - "9443:9443"
+    volumes:
+      - ./mq/20-pubsub-topology.mqsc:/etc/mqm/20-pubsub-topology.mqsc:ro
+    networks:
+      - pubsub-net
+
+  ace-router:
+    image: icr.io/appc-dev/ace-server:latest
+    container_name: pubsub-ace
+    depends_on:
+      - ibmmq
+    environment:
+      - LICENSE=accept
+      - ACE_SERVER_NAME=PUBSUB_ROUTER_IS
+    ports:
+      - "7600:7600"
+      - "7800:7800"
+    networks:
+      - pubsub-net
+
+networks:
+  pubsub-net:
+    driver: bridge

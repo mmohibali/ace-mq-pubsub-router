@@ -1,0 +1,70 @@
+* =============================================================================
+* IBM MQ Pub/Sub & Transactional Backout Topology (QM1)
+* =============================================================================
+
+* 1. Dead-Letter / Backout Queue for poison messages
+DEFINE QLOCAL('AUDIT.TRANSFERS.DLQ') +
+    DESCR('Backout queue for failed payment audit events') +
+    DEFPSIST(YES) +
+    REPLACE
+
+* 2. Ingress Queue (matches Project 1 output queue) with Backout Threshold = 3
+DEFINE QLOCAL('AUDIT.TRANSFERS.Q') +
+    DESCR('Ingress queue for masked payment audit events') +
+    BOQNAME('AUDIT.TRANSFERS.DLQ') +
+    BOTHRESH(3) +
+    DEFPSIST(YES) +
+    REPLACE
+
+* 3. Downstream Subscriber Queues
+DEFINE QLOCAL('ANALYTICS.LEDGER.Q') +
+    DESCR('All valid payment events for analytics') +
+    DEFPSIST(YES) +
+    REPLACE
+
+DEFINE QLOCAL('COMPLIANCE.HIGHVALUE.Q') +
+    DESCR('High-value payment events (>= 10000) for AML') +
+    DEFPSIST(YES) +
+    REPLACE
+
+DEFINE QLOCAL('ALERTS.FRAUD.Q') +
+    DESCR('Flagged payment events for fraud alerting') +
+    DEFPSIST(YES) +
+    REPLACE
+
+* 4. Root Topic Object
+DEFINE TOPIC('PAYMENTS.TOPIC') +
+    TOPICSTR('payments/events') +
+    DESCR('Root topic for payment event fan-out') +
+    DEFPSIST(YES) +
+    REPLACE
+
+* 5. Durable Administrative Subscriptions (# and + wildcards)
+DEFINE SUB('SUB.ANALYTICS.ALL') +
+    TOPICSTR('payments/events/#') +
+    DEST('ANALYTICS.LEDGER.Q') +
+    DESTCLAS(PROVIDED) +
+    REPLACE
+
+DEFINE SUB('SUB.COMPLIANCE.HIGHVALUE') +
+    TOPICSTR('payments/events/highvalue/#') +
+    DEST('COMPLIANCE.HIGHVALUE.Q') +
+    DESTCLAS(PROVIDED) +
+    REPLACE
+
+DEFINE SUB('SUB.FRAUD.ALERTS') +
+    TOPICSTR('payments/events/+/flagged') +
+    DEST('ALERTS.FRAUD.Q') +
+    DESTCLAS(PROVIDED) +
+    REPLACE
+
+* 6. Object Authority Records for ACE MQ client user (app)
+SET AUTHREC PROFILE('AUDIT.TRANSFERS.Q') OBJTYPE(QUEUE) PRINCIPAL('app') AUTHADD(ALLMQI)
+SET AUTHREC PROFILE('AUDIT.TRANSFERS.DLQ') OBJTYPE(QUEUE) PRINCIPAL('app') AUTHADD(ALLMQI)
+SET AUTHREC PROFILE('ANALYTICS.LEDGER.Q') OBJTYPE(QUEUE) PRINCIPAL('app') AUTHADD(ALLMQI)
+SET AUTHREC PROFILE('COMPLIANCE.HIGHVALUE.Q') OBJTYPE(QUEUE) PRINCIPAL('app') AUTHADD(ALLMQI)
+SET AUTHREC PROFILE('ALERTS.FRAUD.Q') OBJTYPE(QUEUE) PRINCIPAL('app') AUTHADD(ALLMQI)
+SET AUTHREC PROFILE('PAYMENTS.TOPIC') OBJTYPE(TOPIC) PRINCIPAL('app') AUTHADD(PUB, SUB, INQ)
+SET AUTHREC PROFILE('SYSTEM.BASE.TOPIC') OBJTYPE(TOPIC) PRINCIPAL('app') AUTHADD(PUB, SUB, INQ)
+
+REFRESH SECURITY TYPE(AUTHSERV)
