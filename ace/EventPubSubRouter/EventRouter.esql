@@ -1,0 +1,70 @@
+CREATE COMPUTE MODULE EventRouter_ClassifyAndEnrich
+	CREATE FUNCTION Main() RETURNS BOOLEAN
+	BEGIN
+		SET OutputRoot.Properties = InputRoot.Properties;
+		SET OutputRoot.MQMD       = InputRoot.MQMD;
+
+		-- 1. Parse raw BLOB payload as UTF-8 JSON (throws on malformed poison messages)
+		DECLARE rawBlob BLOB InputRoot.BLOB.BLOB;
+		IF rawBlob IS NULL OR LENGTH(rawBlob) = 0 THEN
+			THROW USER EXCEPTION CATALOG 'BIPmsgs' MESSAGE 2951
+				VALUES ('Poison message rejected: empty payload');
+		END IF;
+
+		CREATE LASTCHILD OF Environment.Variables.Parsed
+			DOMAIN('JSON') PARSE(rawBlob CCSID 1208);
+
+		DECLARE ev REFERENCE TO Environment.Variables.Parsed.JSON.Data;
+
+		-- 2. Strict schema validation for required audit event fields
+		DECLARE txnId CHARACTER COALESCE(CAST(ev.transactionId AS CHARACTER), '');
+		IF txnId = '' OR ev.amount IS NULL THEN
+			THROW USER EXCEPTION CATALOG 'BIPmsgs' MESSAGE 2951
+				VALUES ('Poison message rejected: missing transactionId or amount');
+		END IF;
+
+		DECLARE amt DECIMAL CAST(ev.amount AS DECIMAL);
+		IF amt <= 0.0 THEN
+			THROW USER EXCEPTION CATALOG 'BIPmsgs' MESSAGE 2951
+				VALUES ('Poison message rejected: amount must be positive');
+		END IF;
+
+		-- 3. Content-Based Routing classification (tier + risk)
+		DECLARE tier CHARACTER 'standard';
+		IF amt >= 10000.0 THEN
+			SET tier = 'highvalue';
+		END IF;
+
+		DECLARE risk CHARACTER 'clean';
+		DECLARE refNote CHARACTER UPPER(COALESCE(CAST(ev.referenceNote AS CHARACTER), ''));
+		DECLARE riskFlag CHARACTER UPPER(COALESCE(CAST(ev.riskFlag AS CHARACTER), ''));
+
+		IF amt >= 50000.0 OR riskFlag = 'TRUE'
+			OR CONTAINS(refNote, 'SANCTION')
+			OR CONTAINS(refNote, 'URGENT')
+			OR CONTAINS(refNote, 'SUSPICIOUS') THEN
+			SET risk = 'flagged';
+		END IF;
+
+		DECLARE topicStr CHARACTER 'payments/events/' || tier || '/' || risk;
+
+		-- 4. Configure MQMD & dynamic Pub/Sub Topic for ComIbmPublication node
+		SET OutputRoot.Properties.Topic          = topicStr;
+		SET OutputRoot.Properties.CodedCharSetId = 1208;
+		SET OutputRoot.MQMD.CodedCharSetId       = 1208;
+		SET OutputRoot.MQMD.Format               = MQFMT_STRING;
+		SET OutputRoot.MQMD.Persistence          = MQPER_PERSISTENT;
+
+		-- 5. Copy original audit payload and attach routing metadata
+		CREATE LASTCHILD OF OutputRoot DOMAIN('JSON');
+		SET OutputRoot.JSON.Data = ev;
+
+		SET OutputRoot.JSON.Data.routing.routedTopic   = topicStr;
+		SET OutputRoot.JSON.Data.routing.tier          = tier;
+		SET OutputRoot.JSON.Data.routing.riskLevel     = risk;
+		SET OutputRoot.JSON.Data.routing.routerService = 'PUBSUB_ROUTER_IS';
+		SET OutputRoot.JSON.Data.routing.routedAt      = CAST(CURRENT_GMTTIMESTAMP AS CHARACTER FORMAT 'IU');
+
+		RETURN TRUE;
+	END;
+END MODULE;
