@@ -87,3 +87,13 @@ Open **`http://localhost:8080`** to monitor live `CURDEPTH` across all 5 queues,
 * **Externalized MQ Connectivity:** Uses an ACE `MQEndpoint` policy (`{MQPolicyProject}:QM1Policy`) with `mqsisetdbparms` (`mq::mqCreds`) so connection details and credentials remain decoupled from the message flow.
 * **Transactional Poison-Message Isolation:** `MQInput` runs with `transactionMode="yes"` and unwired `Catch`/`Failure` terminals; ESQL validation exceptions roll back cleanly until IBM MQ's `BOTHRESH(3)` moves the message to `AUDIT.TRANSFERS.DLQ` without leaking to subscribers.
 * **Least-Privilege MQ Security:** Explicitly scopes `ALLMQI` on `PAYMENTS.TOPIC` / `SYSTEM.BASE.TOPIC` and `ALTUSR` on `QM1` for the `app` principal to support `ComIbmPublication` context propagation without disabling MQ authority checks.
+
+---
+
+## End-to-End IBM SOA Portfolio Suite
+
+| Layer | Repository | Role |
+| :--- | :--- | :--- |
+| **1. Synchronous Mediation** | [`ace-fintech-payment-mediator`](https://github.com/mmohibali/ace-fintech-payment-mediator) | REST-to-SOAP gateway in IBM ACE v11 with IBAN masking, SOAP Fault translation, and async MQ audit logging |
+| **2. Event-Driven Backbone** | [`ace-mq-pubsub-router`](https://github.com/mmohibali/ace-mq-pubsub-router) | Content-based ESQL Pub/Sub router consuming `AUDIT.TRANSFERS.Q`, fanning out via MQ wildcards, with `BOTHRESH(3)` DLQ recovery |
+| **3. Legacy Core Backend** | [`core-banking-soap-service`](https://github.com/mmohibali/core-banking-soap-service) | Contract-first SOAP 1.1 / XSD / WSDL Core Banking ledger in Java 17 (Spring-WS) with XXE-hardened XSLT & SoapUI suite |
