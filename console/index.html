@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IBM ACE / MQ Pub/Sub Event Router — Observability Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root[data-theme="dark"] {
+      --bg: #161616;
+      --layer-1: #262626;
+      --layer-2: #393939;
+      --layer-hover: #353535;
+      --border: #525252;
+      --border-subtle: #393939;
+      --text-primary: #f4f4f4;
+      --text-secondary: #c6c6c6;
+      --text-muted: #8d8d8d;
+      --interactive: #0f62fe;
+      --interactive-hover: #0353e9;
+      --accent-blue: #4589ff;
+      --green: #42be65;
+      --green-bg: rgba(66, 190, 101, 0.14);
+      --amber: #f1c21b;
+      --amber-bg: rgba(241, 194, 27, 0.14);
+      --red: #ff8389;
+      --red-solid: #da1e28;
+      --red-bg: rgba(218, 30, 40, 0.18);
+      --purple: #be95ff;
+      --purple-bg: rgba(190, 149, 255, 0.14);
+      --code-bg: #121212;
+    }
+
+    :root[data-theme="light"] {
+      --bg: #f4f4f4;
+      --layer-1: #ffffff;
+      --layer-2: #e0e0e0;
+      --layer-hover: #e8e8e8;
+      --border: #8d8d8d;
+      --border-subtle: #e0e0e0;
+      --text-primary: #161616;
+      --text-secondary: #525252;
+      --text-muted: #6f6f6f;
+      --interactive: #0f62fe;
+      --interactive-hover: #0353e9;
+      --accent-blue: #0f62fe;
+      --green: #198038;
+      --green-bg: #defbe6;
+      --amber: #8e6a00;
+      --amber-bg: #fcf4d6;
+      --red: #a2191f;
+      --red-solid: #da1e28;
+      --red-bg: #ffd7d9;
+      --purple: #6929c4;
+      --purple-bg: #e8daff;
+      --code-bg: #f4f4f4;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+    code, pre, textarea, .mono { font-family: "IBM Plex Mono", monospace; }
+
+    /* Carbon UI Shell Header */
+    header {
+      height: 48px;
+      background: #161616;
+      color: #f4f4f4;
+      border-bottom: 1px solid #393939;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+    .brand strong { font-weight: 600; letter-spacing: 0.2px; }
+    .brand span { color: #c6c6c6; }
+    .header-actions { display: flex; align-items: center; gap: 12px; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 3px 10px;
+      background: #262626;
+      border: 1px solid #393939;
+      color: #f4f4f4;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #8d8d8d; }
+    .dot.up { background: #42be65; }
+    .dot.down { background: #da1e28; }
+
+    .theme-btn {
+      background: transparent;
+      color: #f4f4f4;
+      border: 1px solid #525252;
+      padding: 5px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .theme-btn:hover { background: #353535; }
+
+    main { max-width: 1400px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Topology Grid */
+    .queue-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 1100px) { .queue-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) { .queue-grid { grid-template-columns: 1fr; } }
+
+    .tile {
+      background: var(--layer-1);
+      border: 1px solid var(--border-subtle);
+      border-top: 3px solid var(--accent-blue);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .tile.analytics { border-top-color: var(--green); }
+    .tile.compliance { border-top-color: var(--purple); }
+    .tile.fraud { border-top-color: var(--amber); }
+    .tile.dlq { border-top-color: var(--red-solid); }
+
+    .tile-role { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-muted); }
+    .tile-name { font-size: 13px; font-weight: 600; margin-top: 2px; word-break: break-all; }
+    .tile-topic { font-size: 11px; color: var(--text-secondary); margin-top: 4px; }
+    .depth-row { display: flex; align-items: baseline; justify-content: space-between; }
+    .depth-val { font-size: 32px; font-weight: 400; font-family: "IBM Plex Mono", monospace; }
+    .depth-label { font-size: 11px; color: var(--text-muted); }
+
+    .tile-actions { display: flex; gap: 6px; }
+    button.btn {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .btn-primary { background: var(--interactive); color: #ffffff; }
+    .btn-primary:hover { background: var(--interactive-hover); }
+    .btn-secondary { background: var(--layer-2); color: var(--text-primary); }
+    .btn-secondary:hover { background: var(--layer-hover); }
+    button.btn.btn-ghost { background: transparent; border-color: var(--border); color: var(--text-primary); }
+    button.btn.btn-ghost:hover { background: var(--layer-hover); }
+    .btn-danger { background: var(--red-solid); color: #ffffff; }
+    .btn-danger:hover { background: #ba1b23; }
+    .btn-sm { padding: 5px 9px; font-size: 11px; flex: 1; }
+
+    /* Two-column workspace */
+    .workspace { display: grid; grid-template-columns: 1.05fr 1fr; gap: 20px; }
+    @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--layer-1);
+      border: 1px solid var(--border-subtle);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+    textarea {
+      width: 100%;
+      min-height: 190px;
+      background: var(--code-bg);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      padding: 12px;
+      font-size: 12.5px;
+      resize: vertical;
+    }
+    textarea:focus { outline: 2px solid var(--interactive); outline-offset: -1px; }
+
+    .action-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .toast { font-size: 12px; color: var(--text-secondary); }
+
+    /* Inspector Feed */
+    .feed { display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; }
+    .msg-card {
+      background: var(--code-bg);
+      border: 1px solid var(--border-subtle);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .msg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .tag {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 8px;
+      font-family: "IBM Plex Mono", monospace;
+    }
+    .tag-blue { background: rgba(15, 98, 254, 0.2); color: var(--accent-blue); }
+    .tag-green { background: var(--green-bg); color: var(--green); }
+    .tag-purple { background: var(--purple-bg); color: var(--purple); }
+    .tag-amber { background: var(--amber-bg); color: var(--amber); }
+    .tag-red { background: var(--red-bg); color: var(--red); }
+
+    pre {
+      font-size: 11.5px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text-secondary);
+    }
+    .empty-state {
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 36px 16px;
+      text-align: center;
+      border: 1px dashed var(--border-subtle);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <strong>IBM ACE / MQ</strong>
+      <span>Event-Driven Pub/Sub Router Console</span>
+    </div>
+    <div class="header-actions">
+      <div class="status-pill"><span id="mqDot" class="dot"></span> MQ QM1</div>
+      <div class="status-pill"><span id="aceDot" class="dot"></span> ACE PUBSUB_ROUTER_IS</div>
+      <button class="theme-btn" id="themeToggle" onclick="toggleTheme()">Light theme</button>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div class="section-title">
+        <span>Live Pub/Sub &amp; Backout Topology (auto-refresh 2s)</span>
+        <button class="btn btn-ghost" style="padding:4px 10px;font-size:11px" onclick="refreshStatus()">Refresh Now</button>
+      </div>
+      <div class="queue-grid" id="queueGrid"></div>
+    </section>
+
+    <section class="workspace">
+      <div class="panel">
+        <div class="section-title" style="margin-bottom:0">
+          <span>Event Injector → AUDIT.TRANSFERS.Q</span>
+          <span class="mono" style="font-size:11px;color:var(--text-muted)">BOTHRESH(3)</span>
+        </div>
+
+        <div class="presets">
+          <button class="btn btn-secondary" onclick="loadPreset('standard')">Standard ($250)</button>
+          <button class="btn btn-secondary" onclick="loadPreset('highvalue')">High-Value ($25k)</button>
+          <button class="btn btn-secondary" onclick="loadPreset('fraud')">High-Value Flagged ($75k)</button>
+          <button class="btn btn-secondary" onclick="loadPreset('wildcard')">Wildcard Flagged ($500)</button>
+          <button class="btn btn-danger" onclick="loadPreset('poison')">Poison JSON (→ DLQ)</button>
+        </div>
+
+        <textarea id="payloadInput" spellcheck="false"></textarea>
+
+        <div class="action-bar">
+          <button class="btn btn-primary" onclick="publishPayload()">Put Message to AUDIT.TRANSFERS.Q</button>
+          <span class="toast" id="publishToast">Ready</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="section-title" style="margin-bottom:0">
+          <span>Consumed Message Inspector</span>
+          <button class="btn btn-ghost" style="padding:3px 9px;font-size:11px" onclick="clearFeed()">Clear Feed</button>
+        </div>
+        <div class="feed" id="messageFeed">
+          <div class="empty-state">
+            Click <strong>Pop 1</strong> on any subscriber queue or <strong>AUDIT.TRANSFERS.DLQ</strong> to inspect routed payloads or replay poison messages.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const QUEUE_META = [
+      { name: "AUDIT.TRANSFERS.Q", role: "Ingress Queue", topic: "Source (BOTHRESH=3)", cls: "" },
+      { name: "ANALYTICS.LEDGER.Q", role: "Subscriber 1", topic: "payments/events/#", cls: "analytics" },
+      { name: "COMPLIANCE.HIGHVALUE.Q", role: "Subscriber 2", topic: "payments/events/highvalue/#", cls: "compliance" },
+      { name: "ALERTS.FRAUD.Q", role: "Subscriber 3", topic: "payments/events/+/flagged", cls: "fraud" },
+      { name: "AUDIT.TRANSFERS.DLQ", role: "Dead-Letter Queue", topic: "Backout Target", cls: "dlq" }
+    ];
+
+    let seq = 100;
+    const feedItems = [];
+
+    function nextTxnId() {
+      seq += 1;
+      return `TXN-UI-${seq}`;
+    }
+
+    function loadPreset(type) {
+      const presets = {
+        standard: JSON.stringify({
+          transactionId: nextTxnId(),
+          sourceIban: "PK36****0011",
+          destinationIban: "PK88****4422",
+          amount: 250.00,
+          currency: "USD",
+          referenceNote: "Monthly cloud invoice"
+        }, null, 2),
+        highvalue: JSON.stringify({
+          transactionId: nextTxnId(),
+          sourceIban: "PK36****0011",
+          destinationIban: "PK88****4422",
+          amount: 25000.00,
+          currency: "USD",
+          referenceNote: "Q4 supplier settlement"
+        }, null, 2),
+        fraud: JSON.stringify({
+          transactionId: nextTxnId(),
+          sourceIban: "PK36****0011",
+          destinationIban: "PK88****4422",
+          amount: 75000.00,
+          currency: "USD",
+          referenceNote: "Cross-border wire"
+        }, null, 2),
+        wildcard: JSON.stringify({
+          transactionId: nextTxnId(),
+          sourceIban: "PK36****0011",
+          destinationIban: "PK88****4422",
+          amount: 500.00,
+          currency: "USD",
+          referenceNote: "SUSPICIOUS split transfer"
+        }, null, 2),
+        poison: "{corrupted-json-payload-missing-quotes"
+      };
+      document.getElementById("payloadInput").value = presets[type];
+      document.getElementById("publishToast").textContent = `Loaded ${type} preset`;
+    }
+
+    function renderGrid(queues) {
+      const grid = document.getElementById("queueGrid");
+      grid.innerHTML = QUEUE_META.map(q => {
+        const info = queues[q.name] || { depth: 0 };
+        return `
+          <div class="tile ${q.cls}">
+            <div>
+              <div class="tile-role">${q.role}</div>
+              <div class="tile-name mono">${q.name}</div>
+              <div class="tile-topic mono">${q.topic}</div>
+            </div>
+            <div class="depth-row">
+              <span class="depth-val">${info.depth}</span>
+              <span class="depth-label">CURDEPTH</span>
+            </div>
+            <div class="tile-actions">
+              <button class="btn btn-secondary btn-sm" onclick="consumeOne('${q.name}')">Pop 1</button>
+              <button class="btn btn-ghost btn-sm" onclick="drainQueue('${q.name}')">Drain</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        document.getElementById("mqDot").className = `dot ${data.mq.online ? "up" : "down"}`;
+        document.getElementById("aceDot").className = `dot ${data.ace.online ? "up" : "down"}`;
+        renderGrid(data.queues || {});
+      } catch (err) {
+        document.getElementById("mqDot").className = "dot down";
+        document.getElementById("aceDot").className = "dot down";
+      }
+    }
+
+    async function publishPayload() {
+      const payload = document.getElementById("payloadInput").value;
+      const toast = document.getElementById("publishToast");
+      toast.textContent = "Publishing...";
+      try {
+        const res = await fetch("/api/publish", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ payload })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Publish failed");
+        toast.textContent = "Queued to AUDIT.TRANSFERS.Q — ACE routing...";
+        setTimeout(refreshStatus, 600);
+        setTimeout(refreshStatus, 1800);
+      } catch (err) {
+        toast.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function consumeOne(queue) {
+      const res = await fetch("/api/consume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ queue })
+      });
+      const data = await res.json();
+      if (data.message !== null && data.message !== undefined) {
+        addFeedItem(queue, data.message);
+      } else {
+        document.getElementById("publishToast").textContent = `${queue} is empty`;
+      }
+      refreshStatus();
+    }
+
+    async function drainQueue(queue) {
+      const res = await fetch("/api/drain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ queue })
+      });
+      const data = await res.json();
+      (data.messages || []).forEach(m => addFeedItem(queue, m));
+      document.getElementById("publishToast").textContent = `Drained ${data.drained || 0} message(s) from ${queue}`;
+      refreshStatus();
+    }
+
+    function addFeedItem(queue, rawMsg) {
+      let pretty = rawMsg;
+      let topic = null;
+      let isPoison = false;
+      try {
+        const parsed = JSON.parse(rawMsg);
+        pretty = JSON.stringify(parsed, null, 2);
+        topic = parsed.routing ? parsed.routing.routedTopic : null;
+      } catch {
+        isPoison = true;
+      }
+      feedItems.unshift({ queue, rawMsg, pretty, topic, isPoison, ts: new Date().toLocaleTimeString() });
+      renderFeed();
+    }
+
+    function loadForReplay(idx) {
+      const item = feedItems[idx];
+      if (!item) return;
+      document.getElementById("payloadInput").value = item.rawMsg;
+      document.getElementById("publishToast").textContent = "Loaded DLQ payload into editor — fix JSON and click Put Message to replay";
+    }
+
+    function renderFeed() {
+      const feed = document.getElementById("messageFeed");
+      if (!feedItems.length) {
+        feed.innerHTML = `<div class="empty-state">Click <strong>Pop 1</strong> on any subscriber queue or <strong>AUDIT.TRANSFERS.DLQ</strong> to inspect routed payloads or replay poison messages.</div>`;
+        return;
+      }
+      feed.innerHTML = feedItems.map((item, idx) => {
+        const qTag = item.queue.includes("DLQ") ? "tag-red"
+          : item.queue.includes("FRAUD") ? "tag-amber"
+          : item.queue.includes("COMPLIANCE") ? "tag-purple" : "tag-green";
+        const replayBtn = item.queue === "AUDIT.TRANSFERS.DLQ"
+          ? `<button class="btn btn-primary" style="padding:3px 8px;font-size:11px" onclick="loadForReplay(${idx})">Load to Replay</button>`
+          : "";
+        return `
+          <div class="msg-card">
+            <div class="msg-head">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <span class="tag ${qTag}">${item.queue}</span>
+                ${item.topic ? `<span class="tag tag-blue">${item.topic}</span>` : ""}
+                ${item.isPoison ? `<span class="tag tag-red">POISON / MALFORMED</span>` : ""}
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                ${replayBtn}
+                <span class="mono" style="font-size:11px;color:var(--text-muted)">${item.ts}</span>
+              </div>
+            </div>
+            <pre>${item.pretty.replace(/</g, "&lt;")}</pre>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function clearFeed() {
+      feedItems.length = 0;
+      renderFeed();
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      html.setAttribute("data-theme", next);
+      document.getElementById("themeToggle").textContent = next === "dark" ? "Light theme" : "Dark theme";
+    }
+
+    loadPreset("fraud");
+    refreshStatus();
+    setInterval(refreshStatus, 2000);
+  </script>
+</body>
+</html>
